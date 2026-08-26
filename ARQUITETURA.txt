@@ -1,0 +1,317 @@
+ARQUITETURA
+
+Documento de desenho da aplicação. Escrito antes do código e usado como
+entrada para a geração assistida por IA. Não é uma descrição retroativa do
+que ficou feito.
+
+Como instalar e correr: README.md
+Como a IA foi usada no processo: RELATORIO.md
+
+------------------------------------------------------------------------
+
+1. OBJETIVO E ÂMBITO
+
+Gerir uma lista de tarefas através de uma API HTTP, com uma interface web
+que a consome.
+
+O que tem de existir
+
+    Uma API ligada a uma base de dados local, que permita no mínimo criar
+    e listar tarefas.
+
+    Uma interface web que consuma essa API.
+
+    O código da aplicação, com um README que diga como a correr.
+
+    Este documento.
+
+    Um relatório do processo de construção.
+
+Editar e remover não são obrigatórios, mas entram: saem de graça com o
+ModelViewSet, e recusá-los custaria mais código do que aceitá-los. O âmbito
+fica em um recurso (Task), CRUD completo, base de dados local, uma página.
+
+O que não é: multiutilizador, autenticado, colaborativo, nem preparado para
+produção. Corre em localhost com o servidor de desenvolvimento do Django.
+
+Esta secção é a única autoridade do documento. Tudo o que as secções
+seguintes recusam, recusam por não servir o que aqui está escrito.
+
+
+------------------------------------------------------------------------
+
+2. STACK
+
+    Linguagem        Python 3.14
+    Framework        Django 6.1
+    API              Django REST Framework
+    Base de dados    SQLite
+    Front-end        template Django + fetch
+    CSS              um ficheiro escrito à mão
+    Testes           manage.py test
+
+requirements.txt
+
+Django==6.1
+djangorestframework==3.18.0
+
+
+------------------------------------------------------------------------
+
+3. MODELO DE DOMÍNIO
+
+Um model, três campos.
+
+    class Task(models.Model):
+        title = models.CharField(max_length=200)
+        done = models.BooleanField(default=False)
+        created_at = models.DateTimeField(auto_now_add=True)
+
+        class Meta:
+            ordering = ['-created_at']
+
+As invariantes deste model são as regras da secção 4. Não se repetem aqui.
+
+
+------------------------------------------------------------------------
+
+4. REGRAS DE NEGÓCIO
+
+1. Título vazio ou composto apenas por espaços devolve 400. O valor é
+   gravado sem os espaços das pontas.
+
+2. A listagem é ordenada por data de criação descendente.
+
+3. id e created_at nunca vêm do cliente. created_at é atribuído na criação
+   e nunca muda.
+
+4. Apenas title e done são editáveis. PATCH parcial é permitido.
+
+5. DELETE remove o registo. Não há soft-delete.
+
+6. Não existem utilizadores nem autenticação. A lista é única e global.
+
+As regras 1 e 3 já são o comportamento por omissão do ModelSerializer do
+Django REST Framework. Ficam escritas porque são contrato, não porque
+precisem de código: qualquer validação manual que as reimplemente deve ser
+recusada em revisão. Os testes listados na secção 7 travam a regressão caso
+o serializer mude.
+
+
+------------------------------------------------------------------------
+
+5. CONTRATO DA API
+
+Base: /api/tasks/
+
+    GET /api/tasks/
+        Resposta   200 + lista
+
+    POST /api/tasks/
+        Corpo      {"title": "..."}
+        Resposta   201 + objeto, ou 400
+
+    PATCH /api/tasks/<id>/
+        Corpo      {"title": "..."} e/ou {"done": true}
+        Resposta   200 + objeto, ou 400, ou 404
+
+    DELETE /api/tasks/<id>/
+        Resposta   204, ou 404
+
+    GET /api/tasks/<id>/
+        Resposta   200 + objeto, ou 404
+
+    PUT /api/tasks/<id>/
+        Corpo      {"title": "...", "done": true}
+        Resposta   200 + objeto, ou 400, ou 404
+
+GET / devolve a página HTML.
+
+Representação de uma tarefa:
+
+    {
+      "id": 1,
+      "title": "Comprar café",
+      "done": false,
+      "created_at": "2026-08-26T15:43:00Z"
+    }
+
+As duas últimas rotas vêm de borla com o ModelViewSet e o front-end não as
+usa. Ficam documentadas porque existem: uma superfície que a especificação
+não menciona é uma superfície que ninguém revê.
+
+Atenção ao PUT: omitir done repõe-no a false. É a semântica normal de PUT
+no Django REST Framework. Para alterações parciais usa-se PATCH.
+
+Sem paginação: a lista devolve todas as tarefas. Juntar PageNumberPagination
+se passar de algumas centenas.
+
+
+------------------------------------------------------------------------
+
+6. FRONT-END
+
+Uma página, sem framework e sem passo de build.
+
+    Ao carregar a página       GET /api/tasks/       desenha a lista
+    Ao submeter o formulário   POST                  insere a tarefa
+    Ao clicar no checkbox      PATCH {"done": ...}   alterna o estado
+    Ao clicar em ×             DELETE                remove a linha
+
+O estado vive no servidor. O JavaScript não guarda cópia local: cada mutação
+é seguida de um redesenho a partir do servidor. Esse redesenho corre também
+quando a mutação falha, e é isso que repõe a interface no que está gravado —
+o browser vira o checkbox antes de o pedido sequer sair.
+
+CSRF
+
+A view da página usa @ensure_csrf_cookie para garantir o cookie csrftoken.
+O JavaScript lê-o e envia-o no header X-CSRFToken em todos os pedidos
+mutantes.
+
+Nota de precisão: neste projeto o CSRF não protege nada de facto. As APIView
+do Django REST Framework são csrf_exempt, e SessionAuthentication só valida
+CSRF quando existe sessão, que aqui nunca existe por causa da regra 6. O
+header é enviado à mesma porque custa uma linha e é o comportamento correto
+no dia em que houver autenticação. csrf_exempt explícito está fora de
+questão.
+
+
+------------------------------------------------------------------------
+
+7. SEQUÊNCIA DE CONSTRUÇÃO
+
+Cada fase tem entrada, saída e critério de pronto.
+
+    F0  SCAFFOLD
+        Entrada    nenhuma
+        Saída      startproject, startapp, settings
+        Pronto     runserver arranca
+
+    F1  CONTRATO
+        Entrada    este documento
+        Saída      especificação confirmada, secções 1 a 6 e 8
+        Pronto     sem TODOs nem pontos por decidir
+
+    F2  TESTES
+        Entrada    secções 3 e 4
+        Saída      tasks/tests.py
+        Pronto     todos falham, pelo motivo certo
+
+    F3  BACKEND
+        Entrada    secções 4 e 5, mais F2
+        Saída      model, serializer, viewset, urls
+        Pronto     F2 passa
+
+    F4  FRONT-END
+        Entrada    secção 6
+        Saída      template, app.js, style.css
+        Pronto     CRUD completo verificado no browser, a clicar
+
+    F5  REVISÃO
+        Entrada    o código de F3 e F4
+        Saída      correções
+        Pronto     um segundo modelo ou um agente humano não encontram problemas válidos
+
+    F6  RELATÓRIO
+        Entrada    transcrição da sessão de construção
+        Saída      RELATORIO.md, com a estrutura definida no fim desta secção
+        Pronto     os seis pontos da estrutura respondidos, por essa ordem
+
+    F7  ENTREGA
+        Entrada    F0 a F6 concluídas
+        Saída      repositório Git publicado
+        Pronto     push feito, com README, ARQUITETURA e RELATORIO à vista
+                   na raiz do repositório
+
+Notas sobre a ordem
+
+F0 não é trabalho de IA. É django-admin. O relatório indica-o explicitamente,
+porque num CRUD a maior parte do "código gerado" seria scaffold.
+
+F2 antes de F3 é o que dá factos ao relatório: quando se afirma que algo foi
+corrigido, existe um teste que falhava antes.
+
+F4 só está pronta com a interface usada a sério. Os testes de F2 cobrem a
+API, não o DOM, e há defeitos que só aparecem a clicar.
+
+F5 corre em sessão limpa, com outro modelo. Um modelo a rever o que acabou
+de escrever tende a confirmar-se.
+
+F7 usa um commit inicial único. O histórico não é reconstruído por fases:
+inventar commits que nunca existiram nesse formato desfaz-se à primeira
+pergunta, e a sequência real está descrita no relatório.
+
+Testes a escrever em F2, um por regra da secção 4
+
+    1. POST válido devolve 201 e cria o registo.
+    2. POST com title vazio devolve 400.
+    3. POST com title só de espaços devolve 400 e não cria nada.
+    4. GET devolve por ordem descendente de created_at.
+    5. PATCH {"done": true} persiste.
+    6. PATCH do title persiste.
+    7. PATCH de created_at é ignorado.
+    8. DELETE devolve 204 e o registo sai da lista.
+
+Estrutura do RELATORIO.md, a produzir em F6
+
+    1. Ferramentas e modelos de IA usados, e para que serviu cada um.
+    2. Método: por que ordem o projeto foi construído.
+    3. Dois ou três prompts, citados, com o resultado que deram.
+    4. O que ficou tal como a IA gerou, e o que foi corrigido ou recusado,
+       com o motivo de cada recusa.
+    5. Onde a IA produziu algo incorreto, e como isso foi detetado.
+    6. O que não foi delegado.
+
+
+Regras para o RELATORIO.md
+
+    Escrito a partir do registo da sessão, não de memória.
+
+    O scaffold da F0 não conta como código gerado por IA, e o relatório
+    di-lo explicitamente.
+
+    Os erros do ponto 5 são os que aconteceram mesmo, com a forma como
+    foram detetados. Se nada tiver corrido mal, o relatório diz isso. Não
+    se inventam exemplos.
+
+    Nenhuma frase se repete entre os três documentos. Cada um responde a
+    uma pergunta diferente: o README diz como correr, este documento diz
+    o que se decidiu construir, o relatório diz como a IA participou.
+
+
+------------------------------------------------------------------------
+
+8. FORA DE ÂMBITO
+
+O que ficou de fora, e com que motivo.
+
+    Utilizadores, login e permissões
+        Fora do que a secção 1 exige, e multiplicariam o âmbito.
+
+    Descrição, prazo, prioridade e etiquetas
+        title e done bastam para a lista que a secção 1 descreve.
+
+    Soft-delete ou lixeira
+        Especulativo.
+
+    Paginação, filtros e pesquisa
+        Especulativos para uma lista local.
+
+    Front-end como SPA separada, com Node, Vite ou React
+        Acrescentaria um passo de build e CORS para o mesmo ecrã.
+
+    django-cors-headers
+        Front-end e API correm na mesma origem. Não há CORS a resolver.
+
+    pytest-django
+        O runner nativo do Django faz o que é preciso aqui.
+
+    Docker, CI e deploy
+        A secção 1 não pede nada implantado. Isto corre em localhost.
+
+    Camada de serviço ou repositório sobre o ORM
+        Seria uma indireção com uma única implementação.
+
+Critério geral: se uma funcionalidade não serve o que a secção 1 exige e
+não tem consumidor hoje, não entra.

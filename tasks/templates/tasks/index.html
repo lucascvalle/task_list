@@ -1,0 +1,28 @@
+{% load static %}<!doctype html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tarefas</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="{% static 'tasks/style.css' %}">
+</head>
+<body>
+  <main>
+    <h1>Tarefas</h1>
+
+    <form id="new-task">
+      <input type="text" name="title" maxlength="200" required autocomplete="off"
+             placeholder="O que é preciso fazer?" aria-label="Nova tarefa">
+      <button type="submit">Adicionar</button>
+    </form>
+
+    <p id="error" role="alert" hidden></p>
+
+    <ul id="list"></ul>
+    <p id="empty" hidden>Ainda não há tarefas.</p>
+  </main>
+
+  <script src="{% static 'tasks/app.js' %}"></script>
+</body>
+</html>
