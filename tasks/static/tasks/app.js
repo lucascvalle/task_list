@@ -66,7 +66,10 @@ async function refresh(mutate) {
 
 function readableError(error) {
   try {
-    return Object.values(JSON.parse(error.message)).flat()[0] ?? 'Ocorreu um erro.';
+    // `detail` é a mensagem interna do DRF (404, 403), em inglês: não é texto de
+    // interface. Os erros de validação vêm por campo e já traduzidos.
+    const { detail, ...fields } = JSON.parse(error.message);
+    return Object.values(fields).flat()[0] ?? 'Ocorreu um erro.';
   } catch {
     return 'Não foi possível contactar o servidor.';
   }

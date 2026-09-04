@@ -10,7 +10,7 @@ SQLite, front-end sem passo de build.
 
 ## Requisitos
 
-Python 3.12 ou superior.
+Python 3.12 ou superior. Desenvolvido e testado em 3.14.
 
 ## Instalar e correr
 
